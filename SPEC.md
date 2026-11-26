@@ -10,27 +10,22 @@ check; a scanner must implement the full verification and display rules below.
 
 ## 1. What it is
 
-A QR code can say who made it. The issuer signs the code's content with a key
-its domain publishes; a scanner that knows QRSig checks the signature and
-shows "signed by pay.example.com".
+QRSig lets a scanner report which domain signed a URL, payment URI or text.
+The signature authenticates origin and content; it does not say the content
+is safe.
 
-The signature is not part of the content. It sits in the code's **padding**,
-the filler bytes a QR code carries after its data and that every reader
-skips. So:
+For example, a wallet can check a merchant's printed payment code against
+the signing domain saved when the customer enrolled the merchant. The
+expected issuer comes from that independent record, not from the QR code
+or its sticker. A replacement code can verify under another domain and
+still fail the wallet's merchant check.
 
-- the content is untouched: the URL, payment URI or text is exactly what it
-  would be unsigned;
-- a scanner that does not know QRSig reads the code as it reads any other;
-- the code retains QR structure and error correction over all data codewords.
-
-QRSig replaces the pad byte values prescribed by ISO/IEC 18004. It is a
-reader-compatible extension in the implementations tested, not a claim that
-the modified padding strictly conforms to that standard. Compatibility with
-untested readers must be measured, not assumed.
-
-The whole standard is three things: a **block** of bytes in the padding
-(section 3), a **key document** on the issuer's domain (section 5) and a
-**verification procedure** with four outcomes (section 6).
+The signature block (section 3) replaces ISO/IEC 18004 pad bytes, leaving
+the content, QR structure and error correction over all data codewords
+intact. Tested ordinary readers return the original content. The modified
+padding does not claim strict conformance; compatibility with untested
+readers must be measured, not assumed. QRSig scanners use the domain's key
+document (section 5) to distinguish four outcomes (section 6).
 
 The key words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119.
 
@@ -81,13 +76,11 @@ The block is 72 + *n* bytes: 83 for `example.com`, or 81 for `qrsig.org`.
 The signature is stored as 64 raw bytes, not hex or base64 text. The public
 key is not in the block; it is obtained separately (section 5).
 
-**Domain.** The host name whose keys sign the code: lowercase ASCII letters,
-digits and hyphens in dot-separated labels, at least two labels, the last
-one starting with a letter, 253 characters at most. No port, no path, no
-trailing dot, no IP address. Internationalised names are written as A-labels
-(`xn--...`). Each label is 1–63 characters, starts and ends with a letter
-or digit, and has only letters, digits or hyphens in between. The complete
-domain is at least four bytes long.
+**Domain.** The signing host name is 4–253 ASCII bytes with at least two
+dot-separated labels. Each label is 1–63 lowercase letters, digits or
+hyphens; neither end may be a hyphen. The final label starts with a letter.
+Use A-labels (`xn--...`) for internationalised names. IP addresses, ports,
+paths and trailing dots are not allowed.
 
 ## 4. What is signed
 
@@ -193,14 +186,11 @@ Input: the data codewords of the code after error correction.
 | invalid | The claim fails current verification (tampering, wrong/removed key, or invalid time). |
 | unverifiable | The claim could not be checked now. Not a success. |
 
-The boolean in section 4 is only a signature/key match. `verified` also
-requires the preceding parsing, time and key-discovery checks. If no key is
-eligible, the protocol result is `invalid` even though no cryptographic
-check ran. A failed lookup is not an Ed25519 `false`. A local key pin is an
-explicit alternative trust decision, not proof of live domain discovery.
-
-A block of an unknown version is *unsigned*, so later versions do not break
-today's scanners.
+Section 4 checks one signature/key pair. `verified` also requires parsing,
+time and key-discovery checks. No eligible key means `invalid` without a
+cryptographic check; a failed lookup is not an Ed25519 `false`. A local key
+pin is an alternative trust decision, not proof of live domain discovery.
+An unknown block version is `unsigned` (step 2).
 
 ## 7. What a scanner shows
 
@@ -244,11 +234,10 @@ today's scanners.
 
 ## 9. Security considerations
 
-- **A signature names a domain; trust is the reader's.** Anyone can sign any
-  content under a domain they control. `verified` under `evil.example` is a
-  true statement about `evil.example`. This is why the domain must be shown
-  (section 7), and why look-alike domains are as much a risk here as in
-  links.
+- **A signature names a domain, not the intended issuer.** Anyone can sign
+  any content under a domain they control, including a look-alike. Show the
+  signing domain (section 7). To check who *should* have signed, compare it
+  with an issuer established independently of the scan (section 1).
 - **Copies are valid.** A signed code can be photographed and shown again.
   QRSig proves origin and integrity, not that this is the first or the
   intended showing. Content that must not be replayed needs its own
@@ -286,15 +275,11 @@ MAY let the user turn verification off.
 
 ## 11. Compatibility
 
-The padding of a QR code is not interpreted by readers. With the reference
-implementation, 300 signed codes with random keys and payloads were read by
-ZXing (zxing-cpp) and by ZBar: 300 of 300 each, as plain black squares at
-error correction M. Readers we have not run (Apple's and Google's among
-them) are not covered by that measurement; reports are welcome.
-
-Signing leaves the encoded data bits unchanged. It changes the padding and,
-for room, the version; a denser code needs a larger picture to scan as
-easily (section 8).
+ZXing (zxing-cpp) and ZBar each read 300 of 300 reference-signed codes
+with random keys and payloads, rendered as plain black squares at error
+correction M. This measurement does not cover untested readers, including
+Apple's and Google's. Signing changes padding, not the encoded data bits;
+a larger version needs a larger image for the same module size (section 8).
 
 ## 12. Test vectors
 
